@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<title>Fighter (Agat-7, 1988) — HTML5 remake</title>
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    background: #111;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    width: 100%; height: 100%;
+    overflow: hidden;
+  }
+  body {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    user-select: none;
+  }
+  .wrap {
+    flex: 1 1 auto;
+    width: 100%;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 6px;
+    box-sizing: border-box;
+  }
+  /* Canvas keeps 4:3 aspect ratio, fills available viewport, never overflows. */
+  canvas {
+    background: #000;
+    border: 2px solid #444;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    box-shadow: 0 0 30px #000;
+    aspect-ratio: 4 / 3;
+    width: min(100%, calc((100vh - 70px) * 4 / 3));
+    height: auto;
+    max-height: calc(100vh - 70px);
+  }
+  .credits {
+    flex: 0 0 auto;
+    font-size: 12px; color: #888; text-align: center; line-height: 1.5;
+    padding-bottom: 4px;
+  }
+  .credits b { color: #ccc; }
+  @media (max-width: 520px) {
+    .credits { font-size: 10px; }
+  }
+
+  /* ---------- Mobile touch controls ---------- */
+  .touch {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    display: none;
+  }
+  /* Show on coarse-pointer devices (phones/tablets) regardless of orientation. */
+  @media (pointer: coarse), (max-width: 820px) and (hover: none) {
+    .touch { display: block; }
+    .credits { display: none; }
+    .wrap { padding: 2px; }
+    canvas {
+      width: min(100vw, calc(100vh * 4 / 3));
+      max-height: 100vh;
+    }
+  }
+  .touch-pad {
+    position: absolute;
+    bottom: max(16px, env(safe-area-inset-bottom, 16px));
+    display: flex; gap: 14px;
+    pointer-events: auto;
+  }
+  .touch-pad.left  { left:  max(16px, env(safe-area-inset-left, 16px)); }
+  .touch-pad.right { right: max(16px, env(safe-area-inset-right, 16px)); }
+  .touch-btn {
+    width: 78px; height: 78px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.10);
+    border: 2px solid rgba(255,255,255,0.45);
+    color: #fff;
+    font-size: 30px;
+    line-height: 1;
+    font-family: inherit;
+    font-weight: bold;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.6);
+    transition: background 60ms linear, transform 60ms linear;
+  }
+  .touch-btn.held,
+  .touch-btn:active {
+    background: rgba(255,255,255,0.40);
+    transform: scale(0.94);
+  }
+  .touch-btn.fire {
+    width: 100px; height: 100px;
+    font-size: 16px;
+    background: rgba(255, 80, 80, 0.18);
+    border-color: rgba(255, 120, 120, 0.65);
+  }
+  .touch-btn.fire.held,
+  .touch-btn.fire:active { background: rgba(255, 80, 80, 0.45); }
+  /* Shrink controls on narrow viewports so they don't dominate the screen. */
+  @media (max-height: 380px) {
+    .touch-btn { width: 64px; height: 64px; font-size: 24px; }
+    .touch-btn.fire { width: 82px; height: 82px; font-size: 14px; }
+    .touch-pad { bottom: 8px; gap: 10px; }
+    .touch-pad.left { left: 8px; }
+    .touch-pad.right { right: 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="game" width="256" height="192"></canvas>
+  <div class="credits">
+    <b>FIGHTER</b> &middot; Original by I.V. Novoselov (IgorV), Sverdlovsk, 1988, for Agat-7<br>
+    Controls: <b>&larr;</b>/<b>&rarr;</b> move &nbsp;&middot;&nbsp; <b>&darr;</b> fix &nbsp;&middot;&nbsp; <b>Space</b> shoot &nbsp;&middot;&nbsp; <b>Enter</b> start &nbsp;&middot;&nbsp; <b>P</b> pause
+  </div>
+</div>
+
+<div class="touch" id="touch" aria-hidden="true">
+  <div class="touch-pad left">
+    <button class="touch-btn" data-key="ArrowLeft"  aria-label="Move left">&#9664;</button>
+    <button class="touch-btn" data-key="ArrowRight" aria-label="Move right">&#9654;</button>
+  </div>
+  <div class="touch-pad right">
+    <button class="touch-btn fire" data-key="Space" aria-label="Fire">FIRE</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+// ---------- Constants ----------
+const W = 256, H = 192;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const COLOR_FG = '#ffffff';
+const COLOR_DIM = '#888888';
+const COLOR_BG = '#000000';
+
+const SHIP_Y = H - 22;
+const SHIP_W = 17;
+const SHIP_H = 9;
+const HORIZON_Y = 70;
+
+const SHOT_COST = 2;
+const KILL_SCORE = 10;
+const LIFE_EVERY = 100;
+const LEVEL_EVERY = 1000;
+const FUEL_REFILL_LEVELS = 2;
+const FUEL_MAX = 1200;        // ticks of fuel
+const FUEL_DRAIN = 1;          // per frame while moving/shooting
+
+// ---------- Input ----------
+const keys = Object.create(null);
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Space','Enter','KeyP'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (e.code === 'Enter') tryStart();
+  if (e.code === 'KeyP' && state.mode === 'play') state.paused = !state.paused;
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ---- Touch / pointer controls (mobile) ----
+// Each .touch-btn drives the same `keys` map as the keyboard, so the rest of
+// the game logic stays single-source. Per-button pointer-id tracking lets a
+// player hold multiple buttons (e.g. RIGHT + FIRE) at once.
+document.querySelectorAll('.touch-btn').forEach(btn => {
+  const code = btn.dataset.key;
+  const activePointers = new Set();
+  const press = (e) => {
+    if (e.pointerId != null) {
+      btn.setPointerCapture?.(e.pointerId);
+      activePointers.add(e.pointerId);
+    }
+    keys[code] = true;
+    btn.classList.add('held');
+    // Any touch on a control also dismisses title / game-over screens.
+    if (state.mode !== 'play') tryStart();
+    e.preventDefault();
+  };
+  const release = (e) => {
+    if (e.pointerId != null) activePointers.delete(e.pointerId);
+    if (activePointers.size === 0) {
+      keys[code] = false;
+      btn.classList.remove('held');
+    }
+    e.preventDefault();
+  };
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('pointerleave', release);
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  // Suppress the synthetic click so it doesn't double-fire start.
+  btn.addEventListener('click', e => e.preventDefault());
+});
+
+// Tap on canvas to start (mobile-friendly). Doesn't interfere during play.
+canvas.addEventListener('pointerdown', e => {
+  if (state.mode !== 'play') { tryStart(); e.preventDefault(); }
+});
+
+// Re-render immediately on orientation change so the layout settles fast.
+window.addEventListener('orientationchange', () => {
+  // No state change needed — CSS handles the resize, the render loop will
+  // redraw on the next animation frame. This handler exists mainly to clear
+  // any stuck "held" buttons that lost their pointerup during rotation.
+  document.querySelectorAll('.touch-btn').forEach(btn => {
+    btn.classList.remove('held');
+    keys[btn.dataset.key] = false;
+  });
+});
+
+// ---------- State ----------
+const state = {
+  mode: 'title',        // 'title' | 'play' | 'gameover'
+  paused: false,
+  score: 0,
+  lives: 3,
+  level: 1,
+  fuel: FUEL_MAX,
+  nextLifeAt: LIFE_EVERY,
+  nextLevelAt: LEVEL_EVERY,
+  scrollY: 0,
+  flashTimer: 0,
+  shake: 0,
+  msg: '',
+  msgTimer: 0,
+  fuelRefillBanner: 0,
+};
+
+let ship, mountains, stars, ufos, bullets, sparks, debris, spawner;
+
+// ---------- Helpers ----------
+const rand = (a, b) => a + Math.random() * (b - a);
+const randi = (a, b) => Math.floor(rand(a, b));
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+function setMessage(text, frames = 120) {
+  state.msg = text;
+  state.msgTimer = frames;
+}
+
+// ---------- Mountains (procedural) ----------
+function makeMountains(level) {
+  // For each x, store top y of mountain ridge.
+  const top = new Uint8Array(W);
+  // Higher mountains over time. Level 1: 12-22, max about 30.
+  const baseHeight = 14 + Math.min(level, 6) * 1.4;
+  const maxHeight = baseHeight + 10;
+  const minY = HORIZON_Y;
+  const maxY = HORIZON_Y - maxHeight;
+  let y = HORIZON_Y - baseHeight;
+  for (let x = 0; x < W; x++) {
+    // random walk
+    y += randi(-2, 3);
+    y = clamp(y, maxY, minY);
+    top[x] = y;
+  }
+  // smooth a bit (one pass)
+  for (let x = 1; x < W - 1; x++) {
+    top[x] = ((top[x-1] + 2*top[x] + top[x+1]) / 4) | 0;
+  }
+  // build texture pixels: each (x,y) random presence below ridge
+  // we'll store presence per pixel as bit map
+  const tex = new Uint8Array(W * (HORIZON_Y + 2));
+  for (let x = 0; x < W; x++) {
+    const ridge = top[x];
+    for (let y = ridge; y < HORIZON_Y; y++) {
+      // density: dense near ridge, sparser deeper... actually original looks dense top, more dotted as goes down
+      // Let's do: rocks/snow pattern - rows close to ridge solid, then dithering downward
+      const depth = y - ridge;
+      let on = 1;
+      if (depth > 3) {
+        const p = 1 - (depth - 3) / 18;
+        on = Math.random() < p ? 1 : 0;
+      }
+      tex[y * W + x] = on;
+    }
+  }
+  return { top, tex };
+}
+
+// ---------- Stars ----------
+function makeStars() {
+  const arr = [];
+  for (let i = 0; i < 80; i++) {
+    arr.push({
+      x: rand(0, W),
+      y: rand(0, H - 30),
+      t: randi(0, 3),       // brightness/size
+      v: rand(0.05, 0.25),  // drift
+    });
+  }
+  return arr;
+}
+
+// ---------- Ship ----------
+function makeShip() {
+  return {
+    x: (W - SHIP_W) / 2,
+    vx: 0,
+    cooldown: 0,
+  };
+}
+
+// Ship sprite: 17x9, drawn from rows of bit strings. White pixels = 1.
+const SHIP_SPRITE = [
+  '........#........',
+  '...#....#....#...',
+  '.#.##...#...##.#.',
+  '.#.###.###.###.#.',
+  '##.###########.##',
+  '###.#########.###',
+  '.####.#####.####.',
+  '..####.###.####..',
+  '...###.....###...',
+].map(r => r.split('').map(c => c === '#' ? 1 : 0));
+
+// UFO sprites (small saucer)
+const UFO_SPRITES = [
+  // 11x4 small saucer
+  [
+    '...#####...',
+    '.##.....##.',
+    '###########',
+    '.#.#.#.#.#.',
+  ].map(r => r.split('').map(c => c === '#' ? 1 : 0)),
+  // 9x3 minimal
+  [
+    '...###...',
+    '#########',
+    '.#.#.#.#.',
+  ].map(r => r.split('').map(c => c === '#' ? 1 : 0)),
+  // 13x4 bigger
+  [
+    '....#####....',
+    '..##.....##..',
+    '#############',
+    '..#.#.#.#.#..',
+  ].map(r => r.split('').map(c => c === '#' ? 1 : 0)),
+];
+
+// Life icon (small UFO-ish) 7x3
+const LIFE_ICON = [
+  '..###..',
+  '#######',
+  '.#.#.#.',
+].map(r => r.split('').map(c => c === '#' ? 1 : 0));
+
+function drawSprite(sprite, x, y, color = COLOR_FG) {
+  ctx.fillStyle = color;
+  const h = sprite.length;
+  const w = sprite[0].length;
+  for (let r = 0; r < h; r++) {
+    const row = sprite[r];
+    for (let c = 0; c < w; c++) {
+      if (row[c]) ctx.fillRect((x|0) + c, (y|0) + r, 1, 1);
+    }
+  }
+}
+
+// ---------- UFO ----------
+// type 1: fixed random target X at bottom
+// type 2: target sweeps side to side (sine)
+// type 3: target homes on player X
+function spawnUFO(level) {
+  // pick a random X near horizon (above mountains so they look like they fly out)
+  const startX = rand(8, W - 20);
+  const startY = rand(HORIZON_Y - 14, HORIZON_Y - 4);
+  const type = (Math.random() < 0.45) ? 1 : (Math.random() < 0.66 ? 2 : 3);
+  const fast = Math.random() < (0.2 + level * 0.05);
+  const speedMul = fast ? 2 : 1;
+  // base speed grows with level
+  const baseSpeed = 0.25 + Math.min(level, 8) * 0.08;
+  const speed = baseSpeed * speedMul;
+  // target point at bottom of play area
+  const targetX = rand(20, W - 20);
+  const sprite = UFO_SPRITES[randi(0, UFO_SPRITES.length)];
+  return {
+    x: startX, y: startY,
+    targetX,
+    type,
+    sprite,
+    speed,
+    age: 0,
+    phase: rand(0, Math.PI * 2),
+    sineAmp: rand(60, 110),
+    sineFreq: rand(0.015, 0.03),
+    dead: false,
+    bobPhase: rand(0, Math.PI * 2),
+  };
+}
+
+function spawnQueue(level, count) {
+  const queue = [];
+  const baseX = rand(10, W - 30);
+  const baseY = rand(HORIZON_Y - 14, HORIZON_Y - 4);
+  const targetX = rand(20, W - 20);
+  const type = randi(1, 4);
+  const fast = Math.random() < 0.15 + level * 0.04;
+  const baseSpeed = (0.25 + Math.min(level, 8) * 0.08) * (fast ? 2 : 1);
+  const sprite = UFO_SPRITES[randi(0, UFO_SPRITES.length)];
+  for (let i = 0; i < count; i++) {
+    queue.push({
+      x: baseX, y: baseY - i * 14,
+      targetX,
+      type,
+      sprite,
+      speed: baseSpeed,
+      age: -i * 10,   // staggered
+      phase: rand(0, Math.PI * 2),
+      sineAmp: rand(60, 110),
+      sineFreq: rand(0.015, 0.03),
+      dead: false,
+      bobPhase: rand(0, Math.PI * 2),
+    });
+  }
+  return queue;
+}
+
+function updateUFO(u, dt) {
+  u.age++;
+  // determine target x based on type
+  let tx;
+  if (u.type === 1) tx = u.targetX;
+  else if (u.type === 2) {
+    tx = W/2 + Math.sin(u.phase + u.age * u.sineFreq) * u.sineAmp;
+  } else {
+    tx = ship.x + SHIP_W / 2;
+  }
+  const ty = H - 4;
+  const dx = tx - (u.x + 5);
+  const dy = ty - u.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  u.x += (dx / dist) * u.speed;
+  u.y += (dy / dist) * u.speed;
+  // small bob
+  u.bobPhase += 0.2;
+}
+
+// ---------- Bullets ----------
+function shoot() {
+  if (ship.cooldown > 0) return;
+  if (state.fuel <= 0) return;
+  bullets.push({ x: ship.x + (SHIP_W / 2) | 0, y: SHIP_Y - 2, vy: -3 });
+  ship.cooldown = 7;
+  state.score = Math.max(0, state.score - SHOT_COST);
+}
+
+// ---------- Sparks / debris ----------
+function emitExplosion(x, y) {
+  for (let i = 0; i < 18; i++) {
+    sparks.push({
+      x, y,
+      vx: rand(-1.5, 1.5),
+      vy: rand(-1.5, 1.5),
+      life: randi(10, 26),
+    });
+  }
+  state.shake = 4;
+}
+
+// ---------- Reset / start ----------
+function startGame() {
+  state.mode = 'play';
+  state.score = 0;
+  state.lives = 3;
+  state.level = 1;
+  state.fuel = FUEL_MAX;
+  state.nextLifeAt = LIFE_EVERY;
+  state.nextLevelAt = LEVEL_EVERY;
+  state.scrollY = 0;
+  state.flashTimer = 0;
+  state.shake = 0;
+  state.paused = false;
+  state.msg = '';
+  state.msgTimer = 0;
+  ship = makeShip();
+  mountains = makeMountains(1);
+  stars = makeStars();
+  ufos = [];
+  bullets = [];
+  sparks = [];
+  debris = [];
+  spawner = { cool: 90, queueCool: 240 };
+  setMessage('LEVEL 1', 90);
+}
+
+function tryStart() {
+  if (state.mode !== 'play') startGame();
+}
+
+// ---------- Level type ----------
+function isSpaceLevel(lvl) { return lvl % 2 === 0; }   // alternate: 1 mountain, 2 space, ...
+
+// ---------- Update ----------
+function update() {
+  if (state.mode !== 'play' || state.paused) return;
+
+  // ship movement (inertia: 2px while held, 1px settling when stopping)
+  const left = keys['ArrowLeft'];
+  const right = keys['ArrowRight'];
+  const stop = keys['ArrowDown'];
+
+  if (stop) {
+    if (ship.vx > 0) ship.vx = Math.max(0, ship.vx - 0.4);
+    else if (ship.vx < 0) ship.vx = Math.min(0, ship.vx + 0.4);
+  } else if (left && !right) {
+    ship.vx = -1.6;
+  } else if (right && !left) {
+    ship.vx = 1.6;
+  } else {
+    // glide to stop slowly
+    ship.vx *= 0.85;
+    if (Math.abs(ship.vx) < 0.05) ship.vx = 0;
+  }
+  ship.x += ship.vx;
+  ship.x = clamp(ship.x, 1, W - SHIP_W - 1);
+
+  // fuel drain when moving or shooting
+  if (ship.vx !== 0 || keys['Space']) state.fuel = Math.max(0, state.fuel - FUEL_DRAIN);
+
+  // shooting
+  if (ship.cooldown > 0) ship.cooldown--;
+  if (keys['Space']) shoot();
+
+  // bullets
+  for (const b of bullets) b.y += b.vy;
+  bullets = bullets.filter(b => b.y > -4);
+
+  // spawn ufos
+  spawner.cool--;
+  if (spawner.cool <= 0 && ufos.length < 3 + state.level) {
+    ufos.push(spawnUFO(state.level));
+    spawner.cool = Math.max(20, 80 - state.level * 5) + randi(0, 50);
+  }
+  spawner.queueCool--;
+  if (spawner.queueCool <= 0) {
+    const q = spawnQueue(state.level, randi(3, 5));
+    for (const u of q) ufos.push(u);
+    spawner.queueCool = 400 + randi(0, 300);
+  }
+
+  // update ufos
+  for (const u of ufos) updateUFO(u);
+
+  // collisions: bullets vs ufos
+  for (const u of ufos) {
+    if (u.dead) continue;
+    const uw = u.sprite[0].length;
+    const uh = u.sprite.length;
+    for (const b of bullets) {
+      if (b.x >= u.x && b.x < u.x + uw && b.y >= u.y && b.y < u.y + uh + 1) {
+        u.dead = true;
+        b.y = -10;
+        state.score += KILL_SCORE;
+        emitExplosion(u.x + uw / 2, u.y + uh / 2);
+        // life award
+        while (state.score >= state.nextLifeAt) {
+          state.lives++;
+          state.nextLifeAt += LIFE_EVERY;
+          setMessage('EXTRA LIFE', 70);
+        }
+        // level up
+        if (state.score >= state.nextLevelAt) {
+          state.level++;
+          state.nextLevelAt += LEVEL_EVERY;
+          // every 2 levels refill fuel
+          if (state.level % FUEL_REFILL_LEVELS === 1) {
+            state.fuel = FUEL_MAX;
+            state.fuelRefillBanner = 90;
+          }
+          // rebuild mountains
+          mountains = makeMountains(state.level);
+          stars = makeStars();
+          setMessage('LEVEL ' + state.level, 90);
+        }
+        break;
+      }
+    }
+  }
+
+  // ufos reaching bottom -> player loses life
+  for (const u of ufos) {
+    if (u.dead) continue;
+    if (u.y + u.sprite.length >= H - 3) {
+      u.dead = true;
+      loseLife();
+      emitExplosion(u.x + 5, H - 5);
+    }
+    // collision with ship
+    const uw = u.sprite[0].length, uh = u.sprite.length;
+    if (u.x < ship.x + SHIP_W && u.x + uw > ship.x &&
+        u.y + uh > SHIP_Y && u.y < SHIP_Y + SHIP_H) {
+      u.dead = true;
+      emitExplosion(ship.x + SHIP_W/2, SHIP_Y + 4);
+      loseLife();
+    }
+  }
+  ufos = ufos.filter(u => !u.dead);
+
+  // sparks
+  for (const s of sparks) {
+    s.x += s.vx; s.y += s.vy; s.life--;
+    s.vy += 0.05;
+  }
+  sparks = sparks.filter(s => s.life > 0);
+
+  // out of fuel
+  if (state.fuel <= 0 && state.mode === 'play') {
+    // can't shoot, slowly tick to game over if nothing happens
+    // (mechanic: out of fuel doesn't instantly kill - but no progress possible)
+  }
+
+  // scroll for parallax
+  state.scrollY += 0.2;
+
+  // timers
+  if (state.flashTimer > 0) state.flashTimer--;
+  if (state.shake > 0) state.shake -= 0.3;
+  if (state.msgTimer > 0) state.msgTimer--;
+  if (state.fuelRefillBanner > 0) state.fuelRefillBanner--;
+
+  // drift stars
+  for (const s of stars) {
+    s.y += s.v;
+    if (s.y > H - 25) {
+      s.y = 0;
+      s.x = rand(0, W);
+    }
+  }
+}
+
+function loseLife() {
+  state.lives--;
+  state.flashTimer = 8;
+  state.shake = 5;
+  if (state.lives <= 0) {
+    state.mode = 'gameover';
+  } else {
+    // reset position
+    ship.x = (W - SHIP_W) / 2;
+    ship.vx = 0;
+  }
+}
+
+// ---------- Draw ----------
+function px(x, y, c = COLOR_FG) {
+  ctx.fillStyle = c;
+  ctx.fillRect(x|0, y|0, 1, 1);
+}
+
+function drawMountains() {
+  const tex = mountains.tex;
+  ctx.fillStyle = COLOR_FG;
+  // draw mountain texture from y=0..HORIZON_Y
+  for (let y = 0; y < HORIZON_Y; y++) {
+    for (let x = 0; x < W; x++) {
+      if (tex[y * W + x]) ctx.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
+function drawGroundLines(level) {
+  // horizontal dashed perspective lines below horizon -> bottom
+  // 7 lines, evenly spaced; dash offset depends on scrollY
+  ctx.fillStyle = COLOR_FG;
+  const startY = HORIZON_Y + 2;
+  const endY = H - 10;
+  const lines = 7;
+  for (let i = 0; i < lines; i++) {
+    // perspective: lower lines further apart
+    const t = i / (lines - 1);
+    const y = (startY + Math.pow(t, 1.3) * (endY - startY)) | 0;
+    const dashLen = 2 + i;       // wider dashes nearer bottom
+    const gapLen = 2 + Math.floor(i / 2);
+    const phase = Math.floor(state.scrollY * (0.5 + i * 0.6)) % (dashLen + gapLen);
+    for (let x = -phase; x < W; x += dashLen + gapLen) {
+      for (let k = 0; k < dashLen && x + k < W; k++) {
+        if (x + k >= 0) ctx.fillRect(x + k, y, 1, 1);
+      }
+    }
+  }
+}
+
+function drawStars() {
+  ctx.fillStyle = COLOR_FG;
+  for (const s of stars) {
+    if (s.t === 0) ctx.fillRect(s.x|0, s.y|0, 1, 1);
+    else if (s.t === 1) {
+      ctx.fillRect(s.x|0, s.y|0, 1, 1);
+    } else {
+      // + shape
+      ctx.fillRect((s.x|0), (s.y|0), 1, 1);
+      ctx.fillRect((s.x|0)+1, (s.y|0), 1, 1);
+      ctx.fillRect((s.x|0)-1, (s.y|0), 1, 1);
+      ctx.fillRect((s.x|0), (s.y|0)+1, 1, 1);
+      ctx.fillRect((s.x|0), (s.y|0)-1, 1, 1);
+    }
+  }
+}
+
+function drawShip() {
+  if (state.flashTimer > 0 && (state.flashTimer & 1)) return;
+  drawSprite(SHIP_SPRITE, ship.x, SHIP_Y);
+}
+
+function drawUFOs() {
+  for (const u of ufos) {
+    const bob = Math.sin(u.bobPhase) * 0.5;
+    drawSprite(u.sprite, u.x, u.y + bob);
+  }
+}
+
+function drawBullets() {
+  ctx.fillStyle = COLOR_FG;
+  for (const b of bullets) {
+    ctx.fillRect(b.x|0, b.y|0, 1, 3);
+  }
+}
+
+function drawSparks() {
+  ctx.fillStyle = COLOR_FG;
+  for (const s of sparks) {
+    if (s.life & 1) ctx.fillRect(s.x|0, s.y|0, 1, 1);
+  }
+}
+
+function drawHUD() {
+  // top bar: score (left), fuel bar (mid), life icons (right)
+  ctx.fillStyle = COLOR_FG;
+  drawText(String(state.score).padStart(4, ' '), 4, 3, 1);
+  // fuel bar
+  const barX = 50, barY = 8, barW = 80, barH = 3;
+  ctx.fillRect(barX, barY, ((state.fuel / FUEL_MAX) * barW)|0, barH);
+  // life icons
+  const maxIcons = 10;
+  const icons = Math.min(state.lives, maxIcons);
+  for (let i = 0; i < icons; i++) {
+    drawSprite(LIFE_ICON, 140 + i * 9, 4);
+  }
+  if (state.lives > maxIcons) {
+    drawText('+' + (state.lives - maxIcons), 140 + maxIcons * 9 + 2, 3, 1);
+  }
+}
+
+// 5x5 monospace font (very compact). Define A-Z, 0-9, space, special.
+const FONT = (() => {
+  // 3x5 font
+  const map = {};
+  const defs = {
+    'A':['010','101','111','101','101'],
+    'B':['110','101','110','101','110'],
+    'C':['011','100','100','100','011'],
+    'D':['110','101','101','101','110'],
+    'E':['111','100','110','100','111'],
+    'F':['111','100','110','100','100'],
+    'G':['011','100','101','101','011'],
+    'H':['101','101','111','101','101'],
+    'I':['111','010','010','010','111'],
+    'J':['001','001','001','101','010'],
+    'K':['101','110','100','110','101'],
+    'L':['100','100','100','100','111'],
+    'M':['101','111','111','101','101'],
+    'N':['101','111','111','111','101'],
+    'O':['010','101','101','101','010'],
+    'P':['110','101','110','100','100'],
+    'Q':['010','101','101','111','011'],
+    'R':['110','101','110','101','101'],
+    'S':['011','100','010','001','110'],
+    'T':['111','010','010','010','010'],
+    'U':['101','101','101','101','011'],
+    'V':['101','101','101','101','010'],
+    'W':['101','101','111','111','101'],
+    'X':['101','101','010','101','101'],
+    'Y':['101','101','010','010','010'],
+    'Z':['111','001','010','100','111'],
+    '0':['010','101','101','101','010'],
+    '1':['010','110','010','010','111'],
+    '2':['110','001','010','100','111'],
+    '3':['110','001','010','001','110'],
+    '4':['101','101','111','001','001'],
+    '5':['111','100','110','001','110'],
+    '6':['011','100','110','101','010'],
+    '7':['111','001','010','010','010'],
+    '8':['010','101','010','101','010'],
+    '9':['010','101','011','001','110'],
+    ' ':['000','000','000','000','000'],
+    '-':['000','000','111','000','000'],
+    '.':['000','000','000','000','010'],
+    ':':['000','010','000','010','000'],
+    '+':['000','010','111','010','000'],
+    '!':['010','010','010','000','010'],
+    '/':['001','001','010','100','100'],
+  };
+  for (const k in defs) {
+    map[k] = defs[k].map(r => r.split('').map(c => c === '1' ? 1 : 0));
+  }
+  return map;
+})();
+
+function drawText(str, x, y, scale = 1, color = COLOR_FG) {
+  ctx.fillStyle = color;
+  str = String(str).toUpperCase();
+  let cx = x;
+  for (const ch of str) {
+    const g = FONT[ch] || FONT[' '];
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 3; c++) {
+        if (g[r][c]) ctx.fillRect(cx + c * scale, y + r * scale, scale, scale);
+      }
+    }
+    cx += 4 * scale;
+  }
+}
+
+function drawTextCenter(str, y, scale = 1, color = COLOR_FG) {
+  const w = String(str).length * 4 * scale - scale;
+  drawText(str, ((W - w) / 2) | 0, y, scale, color);
+}
+
+function drawTitle() {
+  // FIGHTER big
+  drawTextCenter('FIGHTER', 28, 3);
+  drawTextCenter('ORIGINAL  AGAT 7  1988', 62, 1, COLOR_DIM);
+  drawTextCenter('BY I.V. NOVOSELOV', 75, 1, COLOR_DIM);
+
+  drawTextCenter('HTML5 REMAKE  2026', 92, 1, COLOR_DIM);
+  drawTextCenter('BY A. DEMIN', 105, 1);
+
+  // small ship demo
+  drawSprite(SHIP_SPRITE, (W - SHIP_W)/2, 130);
+  // a few demo ufos
+  drawSprite(UFO_SPRITES[0], 50, 118);
+  drawSprite(UFO_SPRITES[2], W - 70, 118);
+
+  if (((performance.now() / 400) | 0) & 1) {
+    drawTextCenter('PRESS ENTER  OR  TAP', 155, 1);
+  }
+  drawTextCenter('ARROWS MOVE   SPACE FIRE', 170, 1, COLOR_DIM);
+  drawTextCenter('DOWN ARROW  FIX POSITION', 180, 1, COLOR_DIM);
+}
+
+function drawGameOver() {
+  drawTextCenter('GAME OVER', 70, 2);
+  drawTextCenter('SCORE  ' + state.score, 100, 1);
+  drawTextCenter('LEVEL  ' + state.level, 112, 1);
+  if (((performance.now() / 400) | 0) & 1) {
+    drawTextCenter('PRESS ENTER', 140, 1);
+  }
+}
+
+function drawMessage() {
+  if (state.msgTimer > 0) {
+    drawTextCenter(state.msg, H / 2 - 4, 2);
+  }
+  if (state.fuelRefillBanner > 0 && state.msgTimer <= 0) {
+    drawTextCenter('FUEL REFILL', H / 2 + 10, 1);
+  }
+  if (state.paused) {
+    drawTextCenter('PAUSED', H / 2, 2);
+  }
+}
+
+function draw() {
+  ctx.fillStyle = COLOR_BG;
+  ctx.fillRect(0, 0, W, H);
+
+  // camera shake
+  let sx = 0, sy = 0;
+  if (state.shake > 0) {
+    sx = rand(-state.shake, state.shake) | 0;
+    sy = rand(-state.shake, state.shake) | 0;
+    ctx.save();
+    ctx.translate(sx, sy);
+  }
+
+  if (state.mode === 'title') {
+    // starfield background on title
+    drawStars();
+    drawTitle();
+  } else {
+    if (isSpaceLevel(state.level)) {
+      drawStars();
+    } else {
+      drawMountains();
+    }
+    drawGroundLines(state.level);
+    drawUFOs();
+    drawBullets();
+    drawShip();
+    drawSparks();
+    drawHUD();
+    drawMessage();
+    if (state.mode === 'gameover') {
+      // dim overlay (still monochrome — use sparse fill to simulate)
+      drawGameOver();
+    }
+  }
+
+  if (state.shake > 0) ctx.restore();
+}
+
+// ---------- Loop ----------
+let last = 0;
+let acc = 0;
+const FRAME_MS = 1000 / 60;
+function loop(t) {
+  if (!last) last = t;
+  acc += t - last;
+  last = t;
+  let steps = 0;
+  while (acc >= FRAME_MS && steps < 4) {
+    update();
+    acc -= FRAME_MS;
+    steps++;
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// init stars for title
+stars = makeStars();
+ufos = []; bullets = []; sparks = [];
+ship = makeShip();
+mountains = makeMountains(1);
+
+// Debug helper: ?autostart skips the title screen (used for screenshots/demos).
+try {
+  const params = new URLSearchParams(location.search);
+  if (params.has('autostart')) startGame();
+} catch (_) { /* no-op */ }
+
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
