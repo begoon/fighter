@@ -241,6 +241,7 @@ const state = {
   scrollY: 0,
   flashTimer: 0,
   shake: 0,
+  shakeFrames: 0,
   msg: '',
   msgTimer: 0,
   fuelRefillBanner: 0,
@@ -318,6 +319,8 @@ function makeShip() {
     x: (W - SHIP_W) / 2,
     vx: 0,
     cooldown: 0,
+    heldLeft: 0,
+    heldRight: 0,
   };
 }
 
@@ -476,6 +479,7 @@ function emitExplosion(x, y) {
     });
   }
   state.shake = 4;
+  state.shakeFrames = 14;
 }
 
 // ---------- Reset / start ----------
@@ -490,6 +494,7 @@ function startGame() {
   state.scrollY = 0;
   state.flashTimer = 0;
   state.shake = 0;
+  state.shakeFrames = 0;
   state.paused = false;
   state.msg = '';
   state.msgTimer = 0;
@@ -513,26 +518,40 @@ function isSpaceLevel(lvl) { return lvl % 2 === 0; }   // alternate: 1 mountain,
 
 // ---------- Update ----------
 function update() {
+  // Shake decay runs even on game over / pause so the screen doesn't shake forever.
+  if (state.shakeFrames > 0) {
+    state.shakeFrames--;
+    if (state.shake > 0) state.shake -= 0.3;
+    if (state.shakeFrames === 0) state.shake = 0;
+  }
   if (state.mode !== 'play' || state.paused) return;
 
-  // ship movement (inertia: 2px while held, 1px settling when stopping)
+  // Ship movement: one tap = 1px, holding for ~200ms starts continuous motion.
+  // Lets the player nudge into precise alignment with a saucer.
   const left = keys['ArrowLeft'];
   const right = keys['ArrowRight'];
   const stop = keys['ArrowDown'];
+  const HOLD_DELAY = 12;       // frames before auto-repeat kicks in (~200ms @60fps)
+  const HOLD_SPEED = 1.6;      // px/frame while held past delay
 
+  ship.vx = 0;
   if (stop) {
-    if (ship.vx > 0) ship.vx = Math.max(0, ship.vx - 0.4);
-    else if (ship.vx < 0) ship.vx = Math.min(0, ship.vx + 0.4);
+    ship.heldLeft = 0;
+    ship.heldRight = 0;
   } else if (left && !right) {
-    ship.vx = -1.6;
+    if (ship.heldLeft === 0) ship.x -= 1;
+    else if (ship.heldLeft >= HOLD_DELAY) { ship.x -= HOLD_SPEED; ship.vx = -HOLD_SPEED; }
+    ship.heldLeft++;
+    ship.heldRight = 0;
   } else if (right && !left) {
-    ship.vx = 1.6;
+    if (ship.heldRight === 0) ship.x += 1;
+    else if (ship.heldRight >= HOLD_DELAY) { ship.x += HOLD_SPEED; ship.vx = HOLD_SPEED; }
+    ship.heldRight++;
+    ship.heldLeft = 0;
   } else {
-    // glide to stop slowly
-    ship.vx *= 0.85;
-    if (Math.abs(ship.vx) < 0.05) ship.vx = 0;
+    ship.heldLeft = 0;
+    ship.heldRight = 0;
   }
-  ship.x += ship.vx;
   ship.x = clamp(ship.x, 1, W - SHIP_W - 1);
 
   // fuel drain only when shooting
@@ -635,7 +654,6 @@ function update() {
 
   // timers
   if (state.flashTimer > 0) state.flashTimer--;
-  if (state.shake > 0) state.shake -= 0.3;
   if (state.msgTimer > 0) state.msgTimer--;
   if (state.fuelRefillBanner > 0) state.fuelRefillBanner--;
 
@@ -653,6 +671,7 @@ function loseLife() {
   state.lives--;
   state.flashTimer = 8;
   state.shake = 5;
+  state.shakeFrames = 120; // hard cap: 2 seconds @60fps
   if (state.lives <= 0) {
     state.mode = 'gameover';
   } else {
