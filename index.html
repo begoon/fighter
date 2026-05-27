@@ -531,8 +531,8 @@ function update() {
   const left = keys['ArrowLeft'];
   const right = keys['ArrowRight'];
   const stop = keys['ArrowDown'];
-  const HOLD_DELAY = 12;       // frames before auto-repeat kicks in (~200ms @60fps)
-  const HOLD_SPEED = 1.6;      // px/frame while held past delay
+  const HOLD_DELAY = 8;        // frames before auto-repeat kicks in (~130ms @60fps)
+  const HOLD_SPEED = 3;        // px/frame while held past delay
 
   ship.vx = 0;
   if (stop) {
