@@ -165,7 +165,7 @@ const LIFE_EVERY = 100;
 const LEVEL_EVERY = 1000;
 const FUEL_REFILL_LEVELS = 2;
 const FUEL_MAX = 1200;        // ticks of fuel
-const FUEL_DRAIN = 1;          // per frame while moving/shooting
+const FUEL_DRAIN = 1;          // per frame while shooting
 
 // ---------- Input ----------
 const keys = Object.create(null);
@@ -535,8 +535,8 @@ function update() {
   ship.x += ship.vx;
   ship.x = clamp(ship.x, 1, W - SHIP_W - 1);
 
-  // fuel drain when moving or shooting
-  if (ship.vx !== 0 || keys['Space']) state.fuel = Math.max(0, state.fuel - FUEL_DRAIN);
+  // fuel drain only when shooting
+  if (keys['Space']) state.fuel = Math.max(0, state.fuel - FUEL_DRAIN);
 
   // shooting
   if (ship.cooldown > 0) ship.cooldown--;
