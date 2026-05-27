@@ -478,8 +478,8 @@ function emitExplosion(x, y) {
       life: randi(10, 26),
     });
   }
-  state.shake = 4;
-  state.shakeFrames = 14;
+  state.shake = 2;
+  state.shakeFrames = 7;
 }
 
 // ---------- Reset / start ----------
@@ -531,7 +531,7 @@ function update() {
   const left = keys['ArrowLeft'];
   const right = keys['ArrowRight'];
   const stop = keys['ArrowDown'];
-  const HOLD_DELAY = 8;        // frames before auto-repeat kicks in (~130ms @60fps)
+  const HOLD_DELAY = 4;        // frames before auto-repeat kicks in (~65ms @60fps)
   const HOLD_SPEED = 3;        // px/frame while held past delay
 
   ship.vx = 0;
