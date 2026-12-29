@@ -133,8 +133,8 @@ homing. Bit 7 marks double speed. Types are drawn from `$856B`, eight per level.
 - **Ten levels fit exactly.** The type table at `$856B` has 80 bytes, and the packed pictures start right
   after it.
 - **Title pictures** are run-length packed: bit 7 is the colour, bits 0-6 the length, and a zero byte ends
-  the data. The upper logo (`$85BC`) goes down each column, left to right. The Gothic one (`$896B`) goes up
-  each column, right to left. One run of each is drawn in turn, so both appear together.
+  the data. The upper logo (`$85BB`) goes down each column, left to right. The Gothic one (`$896A`) goes up
+  each column, right to left. Both are 63 rows high. One run of each is drawn in turn, so both appear together.
 - **Mountains are drawn off screen** at `$9000` while the level starts, then raised a byte at a time by
   copying to `$4000`. The launch test at `$7A0E` reads the picture itself: a saucer starts only where the
   pixel on row `$5D` is lit.
