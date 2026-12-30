@@ -6,6 +6,9 @@ written by **I.V. Novoselov (IgorV)** in Sverdlovsk for the Soviet
 
 [**Play it online →**](https://begoon.github.io/fighter)
 
+[**Play the original 1988 game →**](https://demin.ws/fighter/6502/) - the unmodified
+Agat-7 code on a small 6502 emulator, see [6502/](6502/README.md).
+
 ![Fighter title screen](fighter.png)
 
 ## About the original
