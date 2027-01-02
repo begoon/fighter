@@ -9,6 +9,8 @@ written by **I.V. Novoselov (IgorV)** in Sverdlovsk for the Soviet
 [**Play the original 1988 game →**](https://demin.ws/fighter/6502/) - the unmodified
 Agat-7 code on a small 6502 emulator, see [6502/](6502/README.md).
 
+[**Discuss on the zx-pk.ru forum →**](https://zx-pk.ru/threads/36647-improvizatsiya-na-temu-agatovskoj-igry-fighter-v-brauzere.html) (in Russian)
+
 ![Fighter title screen](fighter.png)
 
 ## About the original
@@ -85,6 +87,7 @@ auto-scales while preserving its 4:3 aspect ratio.
 | ------------- | ---------------------------------------------- |
 | `index.html`  | Game (HTML + CSS + JavaScript, self-contained) |
 | `fighter.png` | Title-screen screenshot                        |
+| `screenshots/` | Remake screenshots, used in the forum thread  |
 | `LICENSE`     | MIT license for this remake                    |
 | `README.md`   | This file                                      |
 
