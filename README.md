@@ -11,7 +11,8 @@ Agat-7 code on a small 6502 emulator, see [6502/](6502/README.md).
 
 [**Discuss on the zx-pk.ru forum →**](https://zx-pk.ru/threads/36647-improvizatsiya-na-temu-agatovskoj-igry-fighter-v-brauzere.html) (in Russian)
 
-Also announced in the [Agat games thread](https://zx-pk.ru/threads/33409-igry.html?p=1234326#post1234326) on zx-pk.ru (in Russian).
+Also announced in the [Agat games thread](https://zx-pk.ru/threads/33409-igry.html?p=1234326#post1234326) on zx-pk.ru and on
+[nedopc.org](http://www.nedopc.org/forum/viewtopic.php?t=25306) (in Russian).
 
 ![Fighter title screen](fighter.png)
 
